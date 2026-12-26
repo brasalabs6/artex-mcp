@@ -106,6 +106,12 @@ func (s *mcpServer) runTool(name string, args map[string]any) (string, bool) {
 	switch name {
 	case "artex_task_create":
 		return s.toolTaskCreate(args)
+	case "artex_task_delete":
+		return s.toolTaskDelete(args)
+	case "artex_settings_get":
+		return s.toolSettingsGet(args)
+	case "artex_health":
+		return s.toolHealth(args)
 	case "artex_templates_list":
 		return s.toolTemplatesList(args)
 	case "artex_tasks_list":
@@ -222,7 +228,16 @@ func (s *mcpServer) toolText(v any) (string, bool) {
 		return fmt.Sprintf("%v", v), true
 	}
 	if len(compact) > s.cfg.maxResponse {
-		return string(compact[:s.cfg.maxResponse]) + "\n…[truncated]", false
+		// Issue #1: a byte-sliced JSON document is not parseable. Return a
+		// valid JSON object that says it was truncated, and flag the error so
+		// the client does not treat a cut payload as a complete result.
+		cut, _ := json.Marshal(map[string]any{
+			"truncated": true,
+			"limit":     s.cfg.maxResponse,
+			"size":      len(compact),
+			"preview":   string(compact[:s.cfg.maxResponse]),
+		})
+		return string(cut), true
 	}
 	pretty, err := json.MarshalIndent(v, "", "  ")
 	if err != nil || len(pretty) > s.cfg.maxResponse {

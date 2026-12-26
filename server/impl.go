@@ -139,6 +139,45 @@ type templateDTO struct {
 	InterceptRules json.RawMessage `json:"intercept_rules"`
 }
 
+func (s *mcpServer) toolTaskDelete(args map[string]any) (string, bool) {
+	id := taskID(args)
+	if id == "" {
+		return "task_id is required", true
+	}
+	payload := map[string]any{}
+	if v, ok := args["delete_files"].(bool); ok {
+		payload["delete_files"] = v
+	}
+	status, raw, err := s.client.do(http.MethodDelete, "/api/tasks/"+id, payload, nil)
+	if err != nil {
+		return s.errText(err)
+	}
+	if status != http.StatusOK {
+		return fmt.Sprintf("delete failed: %d %s", status, truncate(string(raw), 512)), true
+	}
+	return s.toolText(map[string]any{"deleted": id, "response": json.RawMessage(raw)})
+}
+
+func (s *mcpServer) toolSettingsGet(_ map[string]any) (string, bool) {
+	var out map[string]any
+	if err := s.client.getJSON("/api/settings", nil, &out); err != nil {
+		return s.errText(err)
+	}
+	return s.toolText(out)
+}
+
+func (s *mcpServer) toolHealth(_ map[string]any) (string, bool) {
+	var health map[string]any
+	if err := s.client.getJSON("/api/health", nil, &health); err != nil {
+		return s.errText(err)
+	}
+	var stats map[string]any
+	if err := s.client.getJSON("/api/stats", nil, &stats); err != nil {
+		return s.errText(err)
+	}
+	return s.toolText(map[string]any{"health": health, "stats": stats})
+}
+
 func (s *mcpServer) toolTemplatesList(_ map[string]any) (string, bool) {
 	var out struct {
 		Templates []templateDTO `json:"templates"`
@@ -248,6 +287,12 @@ func (s *mcpServer) toolTaskCreate(args map[string]any) (string, bool) {
 	}
 	if v, ok := args["coverage_enabled"].(bool); ok {
 		payload["coverage_enabled"] = v
+	}
+	if v := argString(args, "backend"); v != "" {
+		if v != "cloudflare" && v != "docker" {
+			return "backend must be cloudflare|docker", true
+		}
+		payload["backend"] = v
 	}
 
 	var interceptRules json.RawMessage

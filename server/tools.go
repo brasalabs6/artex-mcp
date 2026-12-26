@@ -35,6 +35,7 @@ func toolDefs() []map[string]any {
 				"plan_heartbeat_seconds": intp("Planner heartbeat interval in seconds (min 600; default 600)."),
 				"coverage_enabled":       boolp("Asset coverage tracking (default true)."),
 				"seed_first_intent":      boolp("true = workers start immediately without waiting for the first planner round (one-shot/CTF style)."),
+				"backend":                map[string]any{"type": "string", "enum": []string{"cloudflare", "docker"}, "description": "Sandbox backend for this task's Kali sandbox (cloudflare = Cloudflare Containers, docker = local Docker on the VPS). Omit to use the platform default (ARTEX_SANDBOX_BACKEND / kali-mcp default)."},
 				"scope_rules": map[string]any{"type": "array", "description": "Asset rules pinned to this task. action=allow turns the list into the task's whitelist — the task may only test what matches an allow rule.",
 					"items": obj(map[string]any{
 						"action":  map[string]any{"type": "string", "enum": []string{"allow", "block"}},
@@ -43,6 +44,24 @@ func toolDefs() []map[string]any {
 						"note":    str("Optional note."),
 					}, "action", "kind", "pattern")},
 			}),
+		},
+		{
+			"name":        "artex_task_delete",
+			"description": "Delete an ARTEX task permanently. Use delete_files=true to also remove its workspace files. Irreversible: confirm the task id first.",
+			"inputSchema": obj(map[string]any{
+				"task_id":      str("Task id."),
+				"delete_files": boolp("Also delete the task's workspace files (default false)."),
+			}, "task_id"),
+		},
+		{
+			"name":        "artex_settings_get",
+			"description": "Read the ARTEX platform settings (masked secrets): traffic capture, anonymized egress, global proxy, concurrency, LLM pool, workers. Useful to confirm the egress path before creating a task.",
+			"inputSchema": obj(map[string]any{}),
+		},
+		{
+			"name":        "artex_health",
+			"description": "ARTEX platform health and version (ok, version, upstream_configured) plus engine stats (active task, traffic count, assets).",
+			"inputSchema": obj(map[string]any{}),
 		},
 		{
 			"name":        "artex_templates_list",

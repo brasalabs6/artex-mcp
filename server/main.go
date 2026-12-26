@@ -23,7 +23,7 @@ import (
 	"time"
 )
 
-const serverVersion = "0.3.0"
+const serverVersion = "0.4.0"
 
 type config struct {
 	addr        string
