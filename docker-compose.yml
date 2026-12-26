@@ -3,7 +3,7 @@ name: artex-mcp
 services:
   artex-mcp:
     build: .
-    image: artex-mcp:0.3.0
+    image: artex-mcp:0.4.0
     container_name: artex-mcp
     restart: unless-stopped
     environment:

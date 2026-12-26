@@ -4,11 +4,14 @@ MCP server (Streamable HTTP) that exposes the [ARTEX](https://github.com/Autumn-
 
 **No ARTEX modifications required.** This is a standalone API client (Go stdlib only, zero dependencies) that works against any stock ARTEX deployment.
 
-## Tools (17)
+## Tools (20)
 
 | Tool | What it does |
 |---|---|
-| `artex_task_create` | Create and launch a task — resolves a `template_id` (description/goal/category/scope rules) with explicit overrides; accepts LLM profile chain, timeout, `seed_first_intent`, `scope_rules` (allow/block by domain/IP/URL/CIDR), `source_task_ids` (read-only inheritance from other tasks) |
+| `artex_task_create` | Create and launch a task — resolves a `template_id` (description/goal/category/scope rules) with explicit overrides; accepts LLM profile chain, timeout, `seed_first_intent`, `scope_rules` (allow/block by domain/IP/URL/CIDR), `source_task_ids` (read-only inheritance from other tasks), and `backend` (`cloudflare` \| `docker`) for the task sandbox |
+| `artex_task_delete` | Delete a task permanently (`delete_files=true` also removes its workspace files) |
+| `artex_settings_get` | Platform settings (masked secrets): traffic capture, anonymized egress, global proxy, concurrency, LLM pool |
+| `artex_health` | Platform health/version + engine stats |
 | `artex_templates_list` | List the platform's task templates |
 | `artex_tasks_list` | All tasks with status, paused/queued flags, active task |
 | `artex_task_control` | Pause/resume (batch) |

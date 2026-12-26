@@ -65,6 +65,30 @@ func newFakeArtex(t *testing.T) (*fakeArtex, *httptest.Server) {
 		// real API shape: id is a string, exploration_id is a number
 		_ = json.NewEncoder(w).Encode(map[string]any{"id": "9", "status": "created", "exploration_id": 9, "description": req["description"], "goal": req["goal"]})
 	})
+	mux.HandleFunc("DELETE /api/tasks/", func(w http.ResponseWriter, r *http.Request) {
+		if !guard(w, r) {
+			return
+		}
+		fmt.Fprint(w, `{"deleted":"9","files_deleted":true}`)
+	})
+	mux.HandleFunc("GET /api/settings", func(w http.ResponseWriter, r *http.Request) {
+		if !guard(w, r) {
+			return
+		}
+		fmt.Fprint(w, `{"anonymized":true,"traffic_capture":true,"global_proxy":"http://<redacted>@chainbox:9000","workers":5}`)
+	})
+	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
+		if !guard(w, r) {
+			return
+		}
+		fmt.Fprint(w, `{"ok":true,"service":"artex","version":"0.3.15-global.10","upstream_configured":true}`)
+	})
+	mux.HandleFunc("GET /api/stats", func(w http.ResponseWriter, r *http.Request) {
+		if !guard(w, r) {
+			return
+		}
+		fmt.Fprint(w, `{"engine_mode":"idle","llm_configured":true,"traffic":12}`)
+	})
 	mux.HandleFunc("GET /api/tasks", func(w http.ResponseWriter, r *http.Request) {
 		if !guard(w, r) {
 			return
@@ -304,8 +328,8 @@ func TestInitializeAndToolsList(t *testing.T) {
 	}
 	_, out = rpcCall(t, srv, "k", map[string]any{"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
 	tools := out["result"].(map[string]any)["tools"].([]any)
-	if len(tools) != 17 {
-		t.Fatalf("want 17 tools, got %d", len(tools))
+	if len(tools) != 20 {
+		t.Fatalf("want 20 tools, got %d", len(tools))
 	}
 }
 
@@ -596,5 +620,61 @@ func TestPagination(t *testing.T) {
 	text, isErr = callTool(t, srv, "artex_task_graph", map[string]any{"task_id": "9", "limit": 1})
 	if isErr || !strings.Contains(text, `"next_cursor": "1"`) || !strings.Contains(text, `"total_matching": 2`) {
 		t.Fatalf("graph pagination wrong: %s", text)
+	}
+}
+
+func TestTaskCreateBackendPassthrough(t *testing.T) {
+	fa, fake := newFakeArtex(t)
+	srv := newTestMCP(t, "k", fake.URL)
+	text, isErr := callTool(t, srv, "artex_task_create", map[string]any{
+		"description": "d", "goal": "g", "backend": "docker",
+	})
+	if isErr {
+		t.Fatalf("create failed: %s", text)
+	}
+	if got := fa.lastTask["backend"]; got != "docker" {
+		t.Fatalf("backend not passed: %v", got)
+	}
+	_, isErr = callTool(t, srv, "artex_task_create", map[string]any{
+		"description": "d", "goal": "g", "backend": "nope",
+	})
+	if !isErr {
+		t.Fatal("invalid backend must fail")
+	}
+}
+
+func TestTaskDeleteAndSettingsAndHealth(t *testing.T) {
+	_, fake := newFakeArtex(t)
+	srv := newTestMCP(t, "k", fake.URL)
+	text, isErr := callTool(t, srv, "artex_task_delete", map[string]any{"task_id": "9", "delete_files": true})
+	if isErr || !strings.Contains(text, `"deleted": "9"`) {
+		t.Fatalf("delete wrong: %s (isErr=%v)", text, isErr)
+	}
+	text, isErr = callTool(t, srv, "artex_settings_get", nil)
+	if isErr || !strings.Contains(text, `"anonymized": true`) {
+		t.Fatalf("settings wrong: %s", text)
+	}
+	text, isErr = callTool(t, srv, "artex_health", nil)
+	if isErr || !strings.Contains(text, `"upstream_configured": true`) || !strings.Contains(text, `"traffic": 12`) {
+		t.Fatalf("health wrong: %s", text)
+	}
+}
+
+// Issue #1: exceeding maxResponse must return valid JSON with isError=true,
+// never a byte-sliced JSON document with isError=false.
+func TestToolTextTruncationIsValidJSONAndError(t *testing.T) {
+	cfg := config{maxResponse: 64}
+	s := newMCP(cfg, nil)
+	big := map[string]any{"detail": strings.Repeat("a", 500), "last": "END"}
+	text, isErr := s.toolText(big)
+	if !isErr {
+		t.Fatal("truncated payload must set isError=true")
+	}
+	var out map[string]any
+	if err := json.Unmarshal([]byte(text), &out); err != nil {
+		t.Fatalf("truncated payload is not valid JSON: %v (%q)", err, text)
+	}
+	if out["truncated"] != true {
+		t.Fatalf("truncated marker missing: %v", out)
 	}
 }
